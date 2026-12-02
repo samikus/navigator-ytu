@@ -140,4 +140,64 @@ void main() {
       expect(warnings.any((w) => w.contains('İzole')), isTrue);
     });
   });
+
+  group('En kısa rota garantisi', () {
+    // Rotanın maliyetini bağımsız, basit bir Dijkstra ile karşılaştırır.
+    double referenceCost(String start, String end) {
+      final adjacency = <String, List<MapEdge>>{};
+      for (final e in realBuilding.edges) {
+        adjacency.putIfAbsent(e.from, () => []).add(e);
+        adjacency.putIfAbsent(e.to, () => []).add(MapEdge(
+              from: e.to,
+              to: e.from,
+              weight: e.weight,
+              isAccessible: e.isAccessible,
+              transitionType: e.transitionType,
+            ));
+      }
+      final dist = <String, double>{start: 0};
+      final done = <String>{};
+      while (true) {
+        String? current;
+        for (final entry in dist.entries) {
+          if (done.contains(entry.key)) continue;
+          if (current == null || entry.value < dist[current]!) {
+            current = entry.key;
+          }
+        }
+        if (current == null) return double.infinity;
+        if (current == end) return dist[end]!;
+        done.add(current);
+        for (final e in adjacency[current] ?? const <MapEdge>[]) {
+          final candidate = dist[current]! + e.weight;
+          if (candidate < (dist[e.to] ?? double.infinity)) {
+            dist[e.to] = candidate;
+          }
+        }
+      }
+    }
+
+    test('farklı katlar arasındaki rotalar en kısa maliyeti verir', () {
+      final places = realBuilding.nodes
+          .where((n) => n.type != NodeType.corridor)
+          .toList();
+      var checked = 0;
+      for (var i = 0; i < places.length; i += 23) {
+        for (var j = 11; j < places.length; j += 29) {
+          final start = places[i].id;
+          final end = places[j].id;
+          if (start == end) continue;
+          final route = pathfinder.findRoute(startId: start, endId: end);
+          expect(route, isNotNull, reason: '$start -> $end');
+          expect(
+            route!.totalCost,
+            closeTo(referenceCost(start, end), 1e-6),
+            reason: '$start -> $end en kısa rota değil',
+          );
+          checked++;
+        }
+      }
+      expect(checked, greaterThan(100));
+    });
+  });
 }
